@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Finance Advisor</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header>
+      <h1>Finance Advisor</h1>
+      <button id="logout-btn" class="hidden">Logout</button>
+    </header>
+
+    <div id="notification" class="notification hidden"></div>
+
+    <div id="auth-panel">
+      <div class="card auth-card">
+        <h2>Login</h2>
+        <form id="login-form">
+          <input id="login-email" type="email" placeholder="Email" required />
+          <input id="login-password" type="password" placeholder="Password" required />
+          <button type="submit">Login</button>
+        </form>
+        <p>
+          New here? <button id="show-register" class="link-button" type="button">Register</button>
+        </p>
+      </div>
+
+      <div class="card auth-card hidden" id="register-card">
+        <h2>Register</h2>
+        <form id="register-form">
+          <input id="register-name" type="text" placeholder="Name" required minlength="2" />
+          <input id="register-email" type="email" placeholder="Email" required />
+          <input id="register-password" type="password" placeholder="Password" required minlength="6" />
+          <button type="submit">Register</button>
+        </form>
+        <p>
+          Already registered? <button id="show-login" class="link-button" type="button">Login</button>
+        </p>
+      </div>
+    </div>
+
+    <div id="dashboard" class="hidden">
+      <section class="card">
+        <h2>Dashboard</h2>
+        <div class="stats-grid">
+          <div>
+            <span class="stat-value" id="category-count">0</span>
+            <span class="stat-label">Categories</span>
+          </div>
+          <div>
+            <span class="stat-value" id="income-count">0</span>
+            <span class="stat-label">Incomes</span>
+          </div>
+          <div>
+            <span class="stat-value" id="expense-count">0</span>
+            <span class="stat-label">Expenses</span>
+          </div>
+          <div>
+            <span class="stat-value" id="budget-count">0</span>
+            <span class="stat-label">Budgets</span>
+          </div>
+          <div>
+            <span class="stat-value" id="goal-count">0</span>
+            <span class="stat-label">Savings Goals</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <h3>Create Category</h3>
+        <form id="category-form" class="inline-form">
+          <input id="category-name" type="text" placeholder="Name" required />
+          <input id="category-icon" type="text" placeholder="Icon" />
+          <input id="category-color" type="text" placeholder="Color code" />
+          <button type="submit">Add</button>
+        </form>
+      </section>
+
+      <section class="card">
+        <h3>Add Income</h3>
+        <form id="income-form" class="inline-form">
+          <input id="income-amount" type="number" step="0.01" placeholder="Amount" required />
+          <input id="income-source" type="text" placeholder="Source" required />
+          <input id="income-date" type="date" required />
+          <button type="submit">Save</button>
+        </form>
+      </section>
+
+      <section class="card">
+        <h3>Add Expense</h3>
+        <form id="expense-form" class="inline-form">
+          <input id="expense-amount" type="number" step="0.01" placeholder="Amount" required />
+          <select id="expense-category" required>
+            <option value="">Select category</option>
+          </select>
+          <input id="expense-date" type="date" required />
+          <button type="submit">Save</button>
+        </form>
+      </section>
+
+      <section class="card">
+        <h3>Add Budget</h3>
+        <form id="budget-form" class="inline-form">
+          <select id="budget-category" required>
+            <option value="">Select category</option>
+          </select>
+          <input id="budget-amount" type="number" step="0.01" placeholder="Limit amount" required />
+          <input id="budget-month" type="number" min="1" max="12" placeholder="Month" required />
+          <input id="budget-year" type="number" min="2024" placeholder="Year" required />
+          <button type="submit">Save</button>
+        </form>
+      </section>
+
+      <section class="card">
+        <h3>Create Savings Goal</h3>
+        <form id="goal-form" class="inline-form">
+          <input id="goal-name" type="text" placeholder="Goal name" required />
+          <input id="goal-amount" type="number" step="0.01" placeholder="Target amount" required />
+          <input id="goal-deadline" type="date" required />
+          <button type="submit">Save</button>
+        </form>
+      </section>
+
+      <section class="card data-card">
+        <h3>Your Data</h3>
+        <div class="data-grid">
+          <div>
+            <h4>Categories</h4>
+            <ul id="category-list"></ul>
+          </div>
+          <div>
+            <h4>Incomes</h4>
+            <ul id="income-list"></ul>
+          </div>
+          <div>
+            <h4>Expenses</h4>
+            <ul id="expense-list"></ul>
+          </div>
+          <div>
+            <h4>Budgets</h4>
+            <ul id="budget-list"></ul>
+          </div>
+          <div>
+            <h4>Savings Goals</h4>
+            <ul id="goal-list"></ul>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
