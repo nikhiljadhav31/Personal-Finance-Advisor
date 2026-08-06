@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { finalize } from 'rxjs';
 import { FinanceService } from '../services/finance.service';
+import { extractErrorMessage } from '../services/http-error';
 
 @Component({
   selector: 'app-signup',
@@ -66,7 +67,7 @@ export class SignupComponent {
             this.error = res.message || 'Registration failed';
           }
         },
-        error: err => (this.error = err?.error?.message || 'Registration request failed'),
+        error: err => (this.error = extractErrorMessage(err, 'Registration request failed')),
       });
   }
 }

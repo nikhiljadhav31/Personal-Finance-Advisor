@@ -15,7 +15,7 @@ public class CurrentUserProvider {
     }
 
     public User require() {
-        String email = SecurityUtil.getCurrentUserEmail();
+        String email = SecurityUtil.requireCurrentUserEmail();
         return userRepository.findByEmail(email)
                 .orElseThrow(() -> new ResourceNotFoundException("Authenticated user not found"));
     }

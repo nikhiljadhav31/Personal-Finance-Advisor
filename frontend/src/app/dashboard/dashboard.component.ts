@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { forkJoin, finalize } from 'rxjs';
 import { Category, Expense, FinanceService, Income } from '../services/finance.service';
+import { extractErrorMessage } from '../services/http-error';
 
 @Component({
   selector: 'app-dashboard',
@@ -228,7 +229,7 @@ export class DashboardComponent implements OnInit {
             this.expenses.unshift(res.data);
             this.resetForm();
           },
-          error: err => (this.error = err?.error?.message || 'Unable to save expense'),
+          error: err => (this.error = extractErrorMessage(err, 'Unable to save expense')),
         });
     } else {
       this.finance.createIncome({
@@ -243,7 +244,7 @@ export class DashboardComponent implements OnInit {
             this.incomes.unshift(res.data);
             this.resetForm();
           },
-          error: err => (this.error = err?.error?.message || 'Unable to save income'),
+          error: err => (this.error = extractErrorMessage(err, 'Unable to save income')),
         });
     }
   }
