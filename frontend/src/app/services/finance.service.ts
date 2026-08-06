@@ -1,10 +1,9 @@
 import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { Observable } from 'rxjs';
+import { BehaviorSubject, Observable, catchError, map, of, tap } from 'rxjs';
 import { environment } from '../../environments/environment';
 
 const API_BASE = environment.apiBase;
-const TOKEN_KEY = 'token';
 
 export interface ApiResponse<T> {
   success: boolean;
@@ -17,11 +16,6 @@ export interface UserSummary {
   name: string;
   email: string;
   role: string;
-}
-
-export interface LoginResponse {
-  token: string;
-  user: UserSummary;
 }
 
 export interface Expense {
@@ -48,64 +42,56 @@ export interface Category {
   colorCode?: string;
 }
 
+/**
+ * The access token lives in an httpOnly cookie, so it is never readable here.
+ * Session state is the user returned by `/auth/me`, cached after the first check.
+ */
 @Injectable({ providedIn: 'root' })
 export class FinanceService {
+  private readonly currentUser$ = new BehaviorSubject<UserSummary | null>(null);
+
   constructor(private http: HttpClient) {}
 
-  getToken(): string | null {
-    try {
-      return localStorage.getItem(TOKEN_KEY);
-    } catch (e) {
-      console.warn('Failed to read token from localStorage:', e);
-      return null;
-    }
+  get user(): UserSummary | null {
+    return this.currentUser$.value;
   }
 
-  setToken(token: string) {
-    try {
-      localStorage.setItem(TOKEN_KEY, token);
-    } catch (e) {
-      console.warn('Failed to save token to localStorage:', e);
-    }
+  userChanges(): Observable<UserSummary | null> {
+    return this.currentUser$.asObservable();
   }
 
-  logout() {
-    try {
-      localStorage.removeItem(TOKEN_KEY);
-    } catch (e) {
-      console.warn('Failed to remove token from localStorage:', e);
-    }
+  /** Asks the server whether the cookie still identifies a session. */
+  loadSession(): Observable<boolean> {
+    return this.http.get<ApiResponse<UserSummary>>(`${API_BASE}/auth/me`).pipe(
+      tap(res => this.currentUser$.next(res.data)),
+      map(() => true),
+      catchError(() => {
+        this.currentUser$.next(null);
+        return of(false);
+      })
+    );
   }
 
-  /** True when a token exists and carries an `exp` claim that is still in the future. */
-  hasValidToken(): boolean {
-    const token = this.getToken();
-    if (!token) {
-      return false;
-    }
-    const expiresAt = this.expiryOf(token);
-    return expiresAt !== null && expiresAt > Date.now();
+  login(email: string, password: string): Observable<ApiResponse<UserSummary>> {
+    return this.http.post<ApiResponse<UserSummary>>(`${API_BASE}/auth/login`, { email, password })
+      .pipe(tap(res => this.currentUser$.next(res.data)));
   }
 
-  private expiryOf(token: string): number | null {
-    const parts = token.split('.');
-    if (parts.length !== 3) {
-      return null;
-    }
-    try {
-      const payload = JSON.parse(atob(parts[1].replace(/-/g, '+').replace(/_/g, '/')));
-      return typeof payload.exp === 'number' ? payload.exp * 1000 : null;
-    } catch {
-      return null;
-    }
+  register(name: string, email: string, password: string): Observable<ApiResponse<UserSummary>> {
+    return this.http.post<ApiResponse<UserSummary>>(`${API_BASE}/auth/register`, { name, email, password })
+      .pipe(tap(res => this.currentUser$.next(res.data)));
   }
 
-  login(email: string, password: string): Observable<ApiResponse<LoginResponse>> {
-    return this.http.post<ApiResponse<LoginResponse>>(`${API_BASE}/auth/login`, { email, password });
+  logout(): Observable<unknown> {
+    return this.http.post(`${API_BASE}/auth/logout`, {}).pipe(
+      catchError(() => of(null)),
+      tap(() => this.currentUser$.next(null))
+    );
   }
 
-  register(name: string, email: string, password: string): Observable<ApiResponse<LoginResponse>> {
-    return this.http.post<ApiResponse<LoginResponse>>(`${API_BASE}/auth/register`, { name, email, password });
+  /** Clears client-side session state without calling the server (used on a 401). */
+  clearSession() {
+    this.currentUser$.next(null);
   }
 
   listCategories(): Observable<ApiResponse<Category[]>> {

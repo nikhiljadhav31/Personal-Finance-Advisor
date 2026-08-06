@@ -1,7 +1,8 @@
-import { Component } from '@angular/core';
+import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterLink, RouterOutlet, Router } from '@angular/router';
-import { FinanceService } from './services/finance.service';
+import { Observable } from 'rxjs';
+import { FinanceService, UserSummary } from './services/finance.service';
 
 @Component({
   selector: 'app-root',
@@ -13,11 +14,14 @@ import { FinanceService } from './services/finance.service';
         <h1 style="margin: 0 0 10px 0; font-size: 24px; font-weight: bold;">Finance Advisor</h1>
         <div style="display: flex; gap: 20px; align-items: center;">
           <a routerLink="/dashboard" style="color: #2563eb; text-decoration: none; font-size: 14px;">Dashboard</a>
-          <div *ngIf="!isLoggedIn()" style="display: flex; gap: 20px;">
+          <ng-container *ngIf="user$ | async as user; else anonymousLinks">
+            <span style="font-size: 14px; color: #4b5563;">{{ user.name }}</span>
+            <button (click)="logout()" style="color: #dc2626; background: transparent; border: none; font-size: 14px; cursor: pointer;">Logout</button>
+          </ng-container>
+          <ng-template #anonymousLinks>
             <a routerLink="/login" style="color: #4b5563; text-decoration: none; font-size: 14px;">Login</a>
             <a routerLink="/signup" style="color: #4b5563; text-decoration: none; font-size: 14px;">Sign up</a>
-          </div>
-          <button *ngIf="isLoggedIn()" (click)="logout()" style="color: #dc2626; background: transparent; border: none; font-size: 14px; cursor: pointer;">Logout</button>
+          </ng-template>
         </div>
       </div>
       <main style="max-width: 1200px; margin: 0 auto;">
@@ -27,15 +31,18 @@ import { FinanceService } from './services/finance.service';
   `,
   styles: []
 })
-export class AppComponent {
-  constructor(private finance: FinanceService, private router: Router) {}
+export class AppComponent implements OnInit {
+  user$: Observable<UserSummary | null>;
 
-  isLoggedIn() {
-    return this.finance.hasValidToken();
+  constructor(private finance: FinanceService, private router: Router) {
+    this.user$ = this.finance.userChanges();
+  }
+
+  ngOnInit() {
+    this.finance.loadSession().subscribe();
   }
 
   logout() {
-    this.finance.logout();
-    this.router.navigate(['/login']);
+    this.finance.logout().subscribe(() => this.router.navigate(['/login']));
   }
 }
