@@ -1,14 +1,11 @@
-import { HttpClient, HttpHeaders } from '@angular/common/http';
-import { Injectable, signal } from '@angular/core';
+import { Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
+import { ApiResponse } from '../core/api.config';
+import { AuthTokenService } from '../core/auth-token.service';
+import { CrudResource } from '../core/crud-resource';
+import { HttpApiClient } from '../core/http-api.client';
 
-const API_BASE = 'http://localhost:8080/api';
-
-export interface ApiResponse<T> {
-  success: boolean;
-  message: string;
-  data: T;
-}
+export { ApiResponse };
 
 export interface LoginRequest {
   username: string;
@@ -100,154 +97,113 @@ export interface AddAmountRequest {
   providedIn: 'root',
 })
 export class ApiService {
-  private token = signal<string | null>(null);
+  private readonly expenses: CrudResource<ExpenseRequest, ExpenseResponse>;
+  private readonly incomes: CrudResource<IncomeRequest, IncomeResponse>;
+  private readonly budgets: CrudResource<BudgetRequest, BudgetResponse>;
+  private readonly categories: CrudResource<CategoryRequest, CategoryResponse>;
+  private readonly savingsGoals: CrudResource<SavingsGoalRequest, SavingsGoalResponse>;
 
-  constructor(private http: HttpClient) {}
-
-  setAuthToken(token: string | null) {
-    this.token.set(token);
+  constructor(private api: HttpApiClient, private authToken: AuthTokenService) {
+    this.expenses = new CrudResource(api, '/expenses');
+    this.incomes = new CrudResource(api, '/incomes');
+    this.budgets = new CrudResource(api, '/budgets');
+    this.categories = new CrudResource(api, '/categories');
+    this.savingsGoals = new CrudResource(api, '/savings-goals');
   }
 
-  private get authHeaders() {
-    const headers = new HttpHeaders({ 'Content-Type': 'application/json' });
-    return this.token() ? headers.set('Authorization', `Bearer ${this.token()}`) : headers;
+  setAuthToken(token: string | null) {
+    this.authToken.setToken(token);
   }
 
   login(request: LoginRequest): Observable<ApiResponse<LoginResponse>> {
-    return this.http.post<ApiResponse<LoginResponse>>(`${API_BASE}/auth/login`, request, {
-      headers: this.authHeaders,
-    });
+    return this.api.post<LoginResponse>('/auth/login', request);
   }
 
   register(request: RegisterRequest): Observable<ApiResponse<LoginResponse>> {
-    return this.http.post<ApiResponse<LoginResponse>>(`${API_BASE}/auth/register`, request, {
-      headers: this.authHeaders,
-    });
+    return this.api.post<LoginResponse>('/auth/register', request);
   }
 
-  listExpenses(): Observable<ApiResponse<ExpenseResponse[]>> {
-    return this.http.get<ApiResponse<ExpenseResponse[]>>(`${API_BASE}/expenses`, {
-      headers: this.authHeaders,
-    });
+  listExpenses() {
+    return this.expenses.list();
   }
 
-  createExpense(request: ExpenseRequest): Observable<ApiResponse<ExpenseResponse>> {
-    return this.http.post<ApiResponse<ExpenseResponse>>(`${API_BASE}/expenses`, request, {
-      headers: this.authHeaders,
-    });
+  createExpense(request: ExpenseRequest) {
+    return this.expenses.create(request);
   }
 
-  updateExpense(id: number, request: ExpenseRequest): Observable<ApiResponse<ExpenseResponse>> {
-    return this.http.put<ApiResponse<ExpenseResponse>>(`${API_BASE}/expenses/${id}`, request, {
-      headers: this.authHeaders,
-    });
+  updateExpense(id: number, request: ExpenseRequest) {
+    return this.expenses.update(id, request);
   }
 
-  deleteExpense(id: number): Observable<ApiResponse<void>> {
-    return this.http.delete<ApiResponse<void>>(`${API_BASE}/expenses/${id}`, {
-      headers: this.authHeaders,
-    });
+  deleteExpense(id: number) {
+    return this.expenses.remove(id);
   }
 
-  listIncomes(): Observable<ApiResponse<IncomeResponse[]>> {
-    return this.http.get<ApiResponse<IncomeResponse[]>>(`${API_BASE}/incomes`, {
-      headers: this.authHeaders,
-    });
+  listIncomes() {
+    return this.incomes.list();
   }
 
-  createIncome(request: IncomeRequest): Observable<ApiResponse<IncomeResponse>> {
-    return this.http.post<ApiResponse<IncomeResponse>>(`${API_BASE}/incomes`, request, {
-      headers: this.authHeaders,
-    });
+  createIncome(request: IncomeRequest) {
+    return this.incomes.create(request);
   }
 
-  updateIncome(id: number, request: IncomeRequest): Observable<ApiResponse<IncomeResponse>> {
-    return this.http.put<ApiResponse<IncomeResponse>>(`${API_BASE}/incomes/${id}`, request, {
-      headers: this.authHeaders,
-    });
+  updateIncome(id: number, request: IncomeRequest) {
+    return this.incomes.update(id, request);
   }
 
-  deleteIncome(id: number): Observable<ApiResponse<void>> {
-    return this.http.delete<ApiResponse<void>>(`${API_BASE}/incomes/${id}`, {
-      headers: this.authHeaders,
-    });
+  deleteIncome(id: number) {
+    return this.incomes.remove(id);
   }
 
-  listBudgets(): Observable<ApiResponse<BudgetResponse[]>> {
-    return this.http.get<ApiResponse<BudgetResponse[]>>(`${API_BASE}/budgets`, {
-      headers: this.authHeaders,
-    });
+  listBudgets() {
+    return this.budgets.list();
   }
 
-  createBudget(request: BudgetRequest): Observable<ApiResponse<BudgetResponse>> {
-    return this.http.post<ApiResponse<BudgetResponse>>(`${API_BASE}/budgets`, request, {
-      headers: this.authHeaders,
-    });
+  createBudget(request: BudgetRequest) {
+    return this.budgets.create(request);
   }
 
-  updateBudget(id: number, request: BudgetRequest): Observable<ApiResponse<BudgetResponse>> {
-    return this.http.put<ApiResponse<BudgetResponse>>(`${API_BASE}/budgets/${id}`, request, {
-      headers: this.authHeaders,
-    });
+  updateBudget(id: number, request: BudgetRequest) {
+    return this.budgets.update(id, request);
   }
 
-  deleteBudget(id: number): Observable<ApiResponse<void>> {
-    return this.http.delete<ApiResponse<void>>(`${API_BASE}/budgets/${id}`, {
-      headers: this.authHeaders,
-    });
+  deleteBudget(id: number) {
+    return this.budgets.remove(id);
   }
 
-  listCategories(): Observable<ApiResponse<CategoryResponse[]>> {
-    return this.http.get<ApiResponse<CategoryResponse[]>>(`${API_BASE}/categories`, {
-      headers: this.authHeaders,
-    });
+  listCategories() {
+    return this.categories.list();
   }
 
-  createCategory(request: CategoryRequest): Observable<ApiResponse<CategoryResponse>> {
-    return this.http.post<ApiResponse<CategoryResponse>>(`${API_BASE}/categories`, request, {
-      headers: this.authHeaders,
-    });
+  createCategory(request: CategoryRequest) {
+    return this.categories.create(request);
   }
 
-  updateCategory(id: number, request: CategoryRequest): Observable<ApiResponse<CategoryResponse>> {
-    return this.http.put<ApiResponse<CategoryResponse>>(`${API_BASE}/categories/${id}`, request, {
-      headers: this.authHeaders,
-    });
+  updateCategory(id: number, request: CategoryRequest) {
+    return this.categories.update(id, request);
   }
 
-  deleteCategory(id: number): Observable<ApiResponse<void>> {
-    return this.http.delete<ApiResponse<void>>(`${API_BASE}/categories/${id}`, {
-      headers: this.authHeaders,
-    });
+  deleteCategory(id: number) {
+    return this.categories.remove(id);
   }
 
-  listSavingsGoals(): Observable<ApiResponse<SavingsGoalResponse[]>> {
-    return this.http.get<ApiResponse<SavingsGoalResponse[]>>(`${API_BASE}/savings-goals`, {
-      headers: this.authHeaders,
-    });
+  listSavingsGoals() {
+    return this.savingsGoals.list();
   }
 
-  createSavingsGoal(request: SavingsGoalRequest): Observable<ApiResponse<SavingsGoalResponse>> {
-    return this.http.post<ApiResponse<SavingsGoalResponse>>(`${API_BASE}/savings-goals`, request, {
-      headers: this.authHeaders,
-    });
+  createSavingsGoal(request: SavingsGoalRequest) {
+    return this.savingsGoals.create(request);
   }
 
-  updateSavingsGoal(id: number, request: SavingsGoalRequest): Observable<ApiResponse<SavingsGoalResponse>> {
-    return this.http.put<ApiResponse<SavingsGoalResponse>>(`${API_BASE}/savings-goals/${id}`, request, {
-      headers: this.authHeaders,
-    });
+  updateSavingsGoal(id: number, request: SavingsGoalRequest) {
+    return this.savingsGoals.update(id, request);
   }
 
   addAmountToSavingsGoal(id: number, request: AddAmountRequest): Observable<ApiResponse<SavingsGoalResponse>> {
-    return this.http.post<ApiResponse<SavingsGoalResponse>>(`${API_BASE}/savings-goals/${id}/add`, request, {
-      headers: this.authHeaders,
-    });
+    return this.api.post<SavingsGoalResponse>(`/savings-goals/${id}/add`, request);
   }
 
-  deleteSavingsGoal(id: number): Observable<ApiResponse<void>> {
-    return this.http.delete<ApiResponse<void>>(`${API_BASE}/savings-goals/${id}`, {
-      headers: this.authHeaders,
-    });
+  deleteSavingsGoal(id: number) {
+    return this.savingsGoals.remove(id);
   }
 }

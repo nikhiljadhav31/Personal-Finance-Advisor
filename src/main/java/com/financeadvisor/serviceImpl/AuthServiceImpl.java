@@ -36,11 +36,7 @@ public class AuthServiceImpl implements AuthService {
 
     @Override
     public LoginResponse authenticate(LoginRequest request) {
-        Authentication authentication = authenticationManager.authenticate(
-                new UsernamePasswordAuthenticationToken(request.getEmail(), request.getPassword())
-        );
-        SecurityContextHolder.getContext().setAuthentication(authentication);
-        String token = tokenProvider.generateToken(authentication);
+        String token = authenticateAndIssueToken(request.getEmail(), request.getPassword());
         User user = userRepository.findByEmail(request.getEmail())
                 .orElseThrow(() -> new BadRequestException("Invalid credentials"));
         return buildLoginResponse(token, user);
@@ -57,12 +53,16 @@ public class AuthServiceImpl implements AuthService {
                 .password(passwordEncoder.encode(request.getPassword()))
                 .build();
         user = userRepository.save(user);
+        String token = authenticateAndIssueToken(request.getEmail(), request.getPassword());
+        return buildLoginResponse(token, user);
+    }
+
+    private String authenticateAndIssueToken(String email, String password) {
         Authentication authentication = authenticationManager.authenticate(
-                new UsernamePasswordAuthenticationToken(request.getEmail(), request.getPassword())
+                new UsernamePasswordAuthenticationToken(email, password)
         );
         SecurityContextHolder.getContext().setAuthentication(authentication);
-        String token = tokenProvider.generateToken(authentication);
-        return buildLoginResponse(token, user);
+        return tokenProvider.generateToken(authentication);
     }
 
     private LoginResponse buildLoginResponse(String token, User user) {

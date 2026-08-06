@@ -5,11 +5,11 @@ import com.financeadvisor.dto.request.SavingsGoalRequest;
 import com.financeadvisor.dto.response.SavingsGoalResponse;
 import com.financeadvisor.entity.SavingsGoal;
 import com.financeadvisor.entity.User;
-import com.financeadvisor.exception.ResourceNotFoundException;
 import com.financeadvisor.repository.SavingsGoalRepository;
-import com.financeadvisor.repository.UserRepository;
 import com.financeadvisor.service.SavingsGoalService;
-import com.financeadvisor.util.SecurityUtil;
+import com.financeadvisor.util.CurrentUserProvider;
+import com.financeadvisor.util.EntityLookup;
+import com.financeadvisor.util.PercentageCalculator;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -22,17 +22,19 @@ import java.util.stream.Collectors;
 @Transactional
 public class SavingsGoalServiceImpl implements SavingsGoalService {
 
-    private final SavingsGoalRepository savingsGoalRepository;
-    private final UserRepository userRepository;
+    private static final String NOT_FOUND_MESSAGE = "Savings goal not found";
 
-    public SavingsGoalServiceImpl(SavingsGoalRepository savingsGoalRepository, UserRepository userRepository) {
+    private final SavingsGoalRepository savingsGoalRepository;
+    private final CurrentUserProvider currentUserProvider;
+
+    public SavingsGoalServiceImpl(SavingsGoalRepository savingsGoalRepository, CurrentUserProvider currentUserProvider) {
         this.savingsGoalRepository = savingsGoalRepository;
-        this.userRepository = userRepository;
+        this.currentUserProvider = currentUserProvider;
     }
 
     @Override
     public SavingsGoalResponse createSavingsGoal(SavingsGoalRequest request) {
-        User user = getCurrentUser();
+        User user = currentUserProvider.getCurrentUser();
         SavingsGoal goal = SavingsGoal.builder()
                 .user(user)
                 .goalName(request.getGoalName())
@@ -46,9 +48,7 @@ public class SavingsGoalServiceImpl implements SavingsGoalService {
 
     @Override
     public SavingsGoalResponse updateSavingsGoal(Long goalId, SavingsGoalRequest request) {
-        User user = getCurrentUser();
-        SavingsGoal goal = savingsGoalRepository.findByIdAndUser(goalId, user)
-                .orElseThrow(() -> new ResourceNotFoundException("Savings goal not found"));
+        SavingsGoal goal = findGoal(goalId);
         goal.setGoalName(request.getGoalName());
         goal.setTargetAmount(request.getTargetAmount());
         goal.setDeadline(request.getDeadline());
@@ -58,15 +58,12 @@ public class SavingsGoalServiceImpl implements SavingsGoalService {
 
     @Override
     public void deleteSavingsGoal(Long goalId) {
-        User user = getCurrentUser();
-        SavingsGoal goal = savingsGoalRepository.findByIdAndUser(goalId, user)
-                .orElseThrow(() -> new ResourceNotFoundException("Savings goal not found"));
-        savingsGoalRepository.delete(goal);
+        savingsGoalRepository.delete(findGoal(goalId));
     }
 
     @Override
     public List<SavingsGoalResponse> getAllSavingsGoals() {
-        User user = getCurrentUser();
+        User user = currentUserProvider.getCurrentUser();
         return savingsGoalRepository.findByUserOrderByDeadlineAsc(user).stream()
                 .peek(this::refreshGoalStatus)
                 .map(this::map)
@@ -75,12 +72,15 @@ public class SavingsGoalServiceImpl implements SavingsGoalService {
 
     @Override
     public SavingsGoalResponse addAmount(Long goalId, AddAmountRequest request) {
-        User user = getCurrentUser();
-        SavingsGoal goal = savingsGoalRepository.findByIdAndUser(goalId, user)
-                .orElseThrow(() -> new ResourceNotFoundException("Savings goal not found"));
+        SavingsGoal goal = findGoal(goalId);
         goal.setCurrentAmount(goal.getCurrentAmount().add(request.getAmount()));
         refreshGoalStatus(goal);
         return map(savingsGoalRepository.save(goal));
+    }
+
+    private SavingsGoal findGoal(Long goalId) {
+        User user = currentUserProvider.getCurrentUser();
+        return EntityLookup.require(savingsGoalRepository.findByIdAndUser(goalId, user), NOT_FOUND_MESSAGE);
     }
 
     private void refreshGoalStatus(SavingsGoal goal) {
@@ -96,24 +96,14 @@ public class SavingsGoalServiceImpl implements SavingsGoalService {
     }
 
     private SavingsGoalResponse map(SavingsGoal goal) {
-        BigDecimal progress = BigDecimal.ZERO.equals(goal.getTargetAmount())
-                ? BigDecimal.ZERO
-                : goal.getCurrentAmount().divide(goal.getTargetAmount(), 4, java.math.RoundingMode.HALF_UP).multiply(BigDecimal.valueOf(100));
-
         return SavingsGoalResponse.builder()
                 .id(goal.getId())
                 .goalName(goal.getGoalName())
                 .targetAmount(goal.getTargetAmount())
                 .currentAmount(goal.getCurrentAmount())
-                .progressPercentage(progress.doubleValue())
+                .progressPercentage(PercentageCalculator.percentageOf(goal.getCurrentAmount(), goal.getTargetAmount()))
                 .deadline(goal.getDeadline())
                 .status(goal.getStatus().name())
                 .build();
-    }
-
-    private User getCurrentUser() {
-        String email = SecurityUtil.getCurrentUserEmail();
-        return userRepository.findByEmail(email)
-                .orElseThrow(() -> new ResourceNotFoundException("Authenticated user not found"));
     }
 }

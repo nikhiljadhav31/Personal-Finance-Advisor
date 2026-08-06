@@ -30,7 +30,7 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-public class Budget {
+public class Budget implements UserOwned {
     
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

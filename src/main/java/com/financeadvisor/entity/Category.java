@@ -15,7 +15,7 @@ import com.fasterxml.jackson.annotation.JsonIgnore;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-public class Category {
+public class Category implements UserOwned {
     
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

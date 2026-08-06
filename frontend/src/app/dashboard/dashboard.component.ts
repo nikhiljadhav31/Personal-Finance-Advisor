@@ -1,7 +1,9 @@
 import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { FinanceService } from '../services/finance.service';
+import { Observable } from 'rxjs';
+import { ApiResponse } from '../core/api.config';
+import { Expense, FinanceService, Income } from '../services/finance.service';
 
 @Component({
   selector: 'app-dashboard',
@@ -139,20 +141,15 @@ export class DashboardComponent implements OnInit {
     this.loading = true;
     this.error = null;
 
-    this.finance.listCategories().subscribe({
-      next: (res: any) => this.categories = res.data || [],
-      error: () => this.error = 'Unable to load categories',
-    });
+    this.request(this.finance.listCategories(), 'Unable to load categories', items => (this.categories = items || []));
+    this.request(this.finance.listExpenses(), 'Unable to load expenses', items => (this.expenses = items || []));
+    this.request(this.finance.listIncomes(), 'Unable to load incomes', items => (this.incomes = items || []));
+  }
 
-    this.finance.listExpenses().subscribe({
-      next: (res: any) => this.expenses = res.data || [],
-      error: () => this.error = 'Unable to load expenses',
-      complete: () => (this.loading = false),
-    });
-
-    this.finance.listIncomes().subscribe({
-      next: (res: any) => this.incomes = res.data || [],
-      error: () => this.error = 'Unable to load incomes',
+  private request<T>(source: Observable<ApiResponse<T>>, errorMessage: string, onSuccess: (data: T) => void) {
+    source.subscribe({
+      next: res => onSuccess(res.data),
+      error: () => (this.error = errorMessage),
       complete: () => (this.loading = false),
     });
   }
@@ -206,32 +203,26 @@ export class DashboardComponent implements OnInit {
 
     this.loading = true;
     if (t.type === 'expense') {
-      this.finance.createExpense({
+      const expense: Expense = {
         amount: +t.amount,
         description: t.description,
         categoryId: t.categoryId,
         date: t.date,
-      }).subscribe({
-        next: (res: any) => {
-          this.expenses.unshift(res.data);
-          this.resetForm();
-        },
-        error: () => this.error = 'Unable to save expense',
-        complete: () => (this.loading = false),
+      };
+      this.request(this.finance.createExpense(expense), 'Unable to save expense', created => {
+        this.expenses.unshift(created);
+        this.resetForm();
       });
     } else {
-      this.finance.createIncome({
+      const income: Income = {
         amount: +t.amount,
         source: t.description || 'Income',
         description: t.description,
         date: t.date,
-      }).subscribe({
-        next: (res: any) => {
-          this.incomes.unshift(res.data);
-          this.resetForm();
-        },
-        error: () => this.error = 'Unable to save income',
-        complete: () => (this.loading = false),
+      };
+      this.request(this.finance.createIncome(income), 'Unable to save income', created => {
+        this.incomes.unshift(created);
+        this.resetForm();
       });
     }
   }
@@ -244,16 +235,12 @@ export class DashboardComponent implements OnInit {
     this.loading = true;
 
     if (item.type === 'expense') {
-      this.finance.deleteExpense(item.id).subscribe({
-        next: () => (this.expenses = this.expenses.filter(e => e.id !== item.id)),
-        error: () => this.error = 'Unable to delete expense',
-        complete: () => (this.loading = false),
+      this.request(this.finance.deleteExpense(item.id), 'Unable to delete expense', () => {
+        this.expenses = this.expenses.filter(e => e.id !== item.id);
       });
     } else {
-      this.finance.deleteIncome(item.id).subscribe({
-        next: () => (this.incomes = this.incomes.filter(i => i.id !== item.id)),
-        error: () => this.error = 'Unable to delete income',
-        complete: () => (this.loading = false),
+      this.request(this.finance.deleteIncome(item.id), 'Unable to delete income', () => {
+        this.incomes = this.incomes.filter(i => i.id !== item.id);
       });
     }
   }

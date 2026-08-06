@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { FinanceService } from '../services/finance.service';
+import { AuthFormBase } from './auth-form.base';
 
 @Component({
   selector: 'app-signup',
@@ -35,33 +36,22 @@ import { FinanceService } from '../services/finance.service';
   `,
   styles: [``]
 })
-export class SignupComponent {
+export class SignupComponent extends AuthFormBase {
   model = { name: '', email: '', password: '' };
-  loading = false;
-  error: string | null = null;
 
-  constructor(private finance: FinanceService, private router: Router) {}
+  constructor(finance: FinanceService, router: Router) {
+    super(finance, router);
+  }
 
-  // Calls backend register endpoint, stores token, and navigates to dashboard
   submit() {
     this.error = null;
     if (!this.model.name || !this.model.email || !this.model.password) {
       this.error = 'All fields are required';
       return;
     }
-    this.loading = true;
-    this.finance.register(this.model.name, this.model.email, this.model.password).subscribe({
-      next: (res: any) => {
-        const token = res.data?.token || res.data?.accessToken || null;
-        if (token) {
-          this.finance.setToken(token);
-          this.router.navigate(['/dashboard']);
-        } else {
-          this.error = res.message || 'Registration failed';
-        }
-      },
-      error: () => this.error = 'Registration request failed',
-      complete: () => this.loading = false,
-    });
+    this.submitAuthRequest(
+      this.finance.register(this.model.name, this.model.email, this.model.password),
+      'Registration'
+    );
   }
 }
