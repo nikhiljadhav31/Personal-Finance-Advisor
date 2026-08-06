@@ -38,7 +38,8 @@ public class JwtTokenProvider {
     @PostConstruct
     public void init() {
         if (jwtSecret == null || jwtSecret.isBlank()) {
-            throw new IllegalStateException("app.jwt.secret must be configured");
+            throw new IllegalStateException(
+                    "app.jwt.secret must be configured. Set the APP_JWT_SECRET environment variable.");
         }
         byte[] secretBytes = jwtSecret.getBytes(StandardCharsets.UTF_8);
         if (secretBytes.length < MIN_SECRET_BYTES) {
