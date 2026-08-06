@@ -1,7 +1,7 @@
 package com.financeadvisor;
 
-import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -11,6 +11,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -29,9 +30,10 @@ class AuthAndOwnershipIntegrationTest {
     private ObjectMapper objectMapper;
 
     @Test
-    void registerReturnsTokenAndRejectsDuplicateEmail() throws Exception {
-        String token = register("Alice", "alice@example.com", "secret123");
-        assertThat(token).isNotBlank();
+    void registerSetsHttpOnlyCookieAndRejectsDuplicateEmail() throws Exception {
+        Cookie session = register("Alice", "alice@example.com", "secret123");
+        assertThat(session.getValue()).isNotBlank();
+        assertThat(session.isHttpOnly()).isTrue();
 
         mockMvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -43,40 +45,93 @@ class AuthAndOwnershipIntegrationTest {
     }
 
     @Test
+    void responseBodyNeverCarriesTheToken() throws Exception {
+        String body = mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"Erin","email":"erin@example.com","password":"secret123"}
+                                """))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(body).doesNotContain("token");
+    }
+
+    @Test
     void protectedEndpointsRequireAuthentication() throws Exception {
         mockMvc.perform(get("/api/expenses")).andExpect(status().isUnauthorized());
-        mockMvc.perform(get("/api/expenses").header("Authorization", "Bearer not-a-jwt"))
+        mockMvc.perform(get("/api/expenses").cookie(new Cookie("access_token", "not-a-jwt")))
                 .andExpect(status().isUnauthorized());
     }
 
     @Test
+    void logoutExpiresTheCookieAndEndsTheSession() throws Exception {
+        Cookie session = register("Frank", "frank@example.com", "secret123");
+
+        Cookie cleared = mockMvc.perform(post("/api/auth/logout").cookie(session).with(csrf()))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getCookie("access_token");
+        assertThat(cleared).isNotNull();
+        assertThat(cleared.getMaxAge()).isZero();
+
+        mockMvc.perform(get("/api/auth/me").cookie(cleared)).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void refreshIssuesANewCookieForAnActiveSession() throws Exception {
+        Cookie session = register("Grace", "grace@example.com", "secret123");
+
+        Cookie refreshed = mockMvc.perform(post("/api/auth/refresh").cookie(session).with(csrf()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.email").value("grace@example.com"))
+                .andReturn().getResponse().getCookie("access_token");
+        assertThat(refreshed).isNotNull();
+        assertThat(refreshed.getValue()).isNotBlank();
+
+        mockMvc.perform(get("/api/auth/me").cookie(refreshed)).andExpect(status().isOk());
+        mockMvc.perform(post("/api/auth/refresh").with(csrf())).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void stateChangingRequestsWithoutACsrfTokenAreRejected() throws Exception {
+        Cookie session = register("Heidi", "heidi@example.com", "secret123");
+
+        mockMvc.perform(post("/api/categories")
+                        .cookie(session)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"Utilities"}
+                                """))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
     void usersCannotReadOrDeleteAnotherUsersExpense() throws Exception {
-        String ownerToken = register("Owner", "owner@example.com", "secret123");
-        String intruderToken = register("Intruder", "intruder@example.com", "secret123");
+        Cookie owner = register("Owner", "owner@example.com", "secret123");
+        Cookie intruder = register("Intruder", "intruder@example.com", "secret123");
 
-        long categoryId = createCategory(ownerToken, "Groceries");
-        long expenseId = createExpense(ownerToken, categoryId, "25.00");
+        long categoryId = createCategory(owner, "Groceries");
+        long expenseId = createExpense(owner, categoryId, "25.00");
 
-        mockMvc.perform(get("/api/expenses").header("Authorization", "Bearer " + intruderToken))
+        mockMvc.perform(get("/api/expenses").cookie(intruder))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.length()").value(0));
 
-        mockMvc.perform(delete("/api/expenses/" + expenseId)
-                        .header("Authorization", "Bearer " + intruderToken))
+        mockMvc.perform(delete("/api/expenses/" + expenseId).cookie(intruder).with(csrf()))
                 .andExpect(status().isNotFound());
 
-        mockMvc.perform(get("/api/expenses").header("Authorization", "Bearer " + ownerToken))
+        mockMvc.perform(get("/api/expenses").cookie(owner))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.length()").value(1));
     }
 
     @Test
     void budgetRejectsOutOfRangeMonthWithBadRequest() throws Exception {
-        String token = register("Bob", "bob@example.com", "secret123");
-        long categoryId = createCategory(token, "Travel");
+        Cookie session = register("Bob", "bob@example.com", "secret123");
+        long categoryId = createCategory(session, "Travel");
 
         mockMvc.perform(post("/api/budgets")
-                        .header("Authorization", "Bearer " + token)
+                        .cookie(session)
+                        .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"categoryId":%d,"limitAmount":100.00,"month":13,"year":2026}
@@ -86,12 +141,13 @@ class AuthAndOwnershipIntegrationTest {
 
     @Test
     void budgetReportsSpendAndPercentageForItsPeriod() throws Exception {
-        String token = register("Carol", "carol@example.com", "secret123");
-        long categoryId = createCategory(token, "Dining");
-        createExpense(token, categoryId, "30.00");
+        Cookie session = register("Carol", "carol@example.com", "secret123");
+        long categoryId = createCategory(session, "Dining");
+        createExpense(session, categoryId, "30.00");
 
         mockMvc.perform(post("/api/budgets")
-                        .header("Authorization", "Bearer " + token)
+                        .cookie(session)
+                        .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"categoryId":%d,"limitAmount":120.00,"month":%d,"year":%d}
@@ -105,10 +161,11 @@ class AuthAndOwnershipIntegrationTest {
 
     @Test
     void savingsGoalProgressHandlesZeroScaleTargetAndCaps() throws Exception {
-        String token = register("Dave", "dave@example.com", "secret123");
+        Cookie session = register("Dave", "dave@example.com", "secret123");
 
         String goalJson = mockMvc.perform(post("/api/savings-goals")
-                        .header("Authorization", "Bearer " + token)
+                        .cookie(session)
+                        .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"goalName":"Laptop","targetAmount":100.00,"deadline":"2999-01-01"}
@@ -118,7 +175,8 @@ class AuthAndOwnershipIntegrationTest {
         long goalId = objectMapper.readTree(goalJson).path("data").path("id").asLong();
 
         mockMvc.perform(post("/api/savings-goals/" + goalId + "/add")
-                        .header("Authorization", "Bearer " + token)
+                        .cookie(session)
+                        .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"amount":250.00}
@@ -128,7 +186,8 @@ class AuthAndOwnershipIntegrationTest {
                 .andExpect(jsonPath("$.data.status").value("ACHIEVED"));
 
         mockMvc.perform(post("/api/savings-goals/" + goalId + "/add")
-                        .header("Authorization", "Bearer " + token)
+                        .cookie(session)
+                        .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"amount":-1000.00}
@@ -136,21 +195,23 @@ class AuthAndOwnershipIntegrationTest {
                 .andExpect(status().isBadRequest());
     }
 
-    private String register(String name, String email, String password) throws Exception {
-        String body = mockMvc.perform(post("/api/auth/register")
+    private Cookie register(String name, String email, String password) throws Exception {
+        Cookie cookie = mockMvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"name":"%s","email":"%s","password":"%s"}
                                 """.formatted(name, email, password)))
                 .andExpect(status().isOk())
-                .andReturn().getResponse().getContentAsString();
-        JsonNode data = objectMapper.readTree(body).path("data");
-        return data.path("token").asText();
+                .andExpect(jsonPath("$.data.email").value(email))
+                .andReturn().getResponse().getCookie("access_token");
+        assertThat(cookie).isNotNull();
+        return cookie;
     }
 
-    private long createCategory(String token, String name) throws Exception {
+    private long createCategory(Cookie session, String name) throws Exception {
         String body = mockMvc.perform(post("/api/categories")
-                        .header("Authorization", "Bearer " + token)
+                        .cookie(session)
+                        .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"name":"%s"}
@@ -160,13 +221,14 @@ class AuthAndOwnershipIntegrationTest {
         return objectMapper.readTree(body).path("data").path("id").asLong();
     }
 
-    private long createExpense(String token, long categoryId, String amount) throws Exception {
+    private long createExpense(Cookie session, long categoryId, String amount) throws Exception {
         String body = mockMvc.perform(post("/api/expenses")
-                        .header("Authorization", "Bearer " + token)
+                        .cookie(session)
+                        .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"categoryId":%d,"amount":%s,"description":"test","date":"%s"}
-                                """.formatted(categoryId, amount, java.time.LocalDate.now())))
+                                """.formatted(categoryId, amount, java.time.LocalDate.now()))) 
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
         return objectMapper.readTree(body).path("data").path("id").asLong();

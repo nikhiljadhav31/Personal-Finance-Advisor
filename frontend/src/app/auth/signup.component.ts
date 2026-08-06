@@ -58,15 +58,7 @@ export class SignupComponent {
     this.finance.register(this.model.name, this.model.email, this.model.password)
       .pipe(finalize(() => (this.loading = false)))
       .subscribe({
-        next: res => {
-          const token = res.data?.token;
-          if (token) {
-            this.finance.setToken(token);
-            this.router.navigate(['/dashboard']);
-          } else {
-            this.error = res.message || 'Registration failed';
-          }
-        },
+        next: () => this.router.navigate(['/dashboard']),
         error: err => (this.error = extractErrorMessage(err, 'Registration request failed')),
       });
   }

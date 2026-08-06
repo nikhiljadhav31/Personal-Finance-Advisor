@@ -50,15 +50,7 @@ export class LoginComponent {
     this.finance.login(this.model.email, this.model.password)
       .pipe(finalize(() => (this.loading = false)))
       .subscribe({
-        next: res => {
-          const token = res.data?.token;
-          if (token) {
-            this.finance.setToken(token);
-            this.router.navigate(['/dashboard']);
-          } else {
-            this.error = res.message || 'Login failed';
-          }
-        },
+        next: () => this.router.navigate(['/dashboard']),
         error: err => (this.error = extractErrorMessage(err, 'Login request failed')),
       });
   }

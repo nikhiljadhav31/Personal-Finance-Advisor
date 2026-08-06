@@ -10,6 +10,7 @@ import com.financeadvisor.repository.UserRepository;
 import com.financeadvisor.security.CustomUserDetails;
 import com.financeadvisor.security.JwtTokenProvider;
 import com.financeadvisor.service.AuthService;
+import com.financeadvisor.util.CurrentUserProvider;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -25,15 +26,18 @@ public class AuthServiceImpl implements AuthService {
     private final JwtTokenProvider tokenProvider;
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
+    private final CurrentUserProvider currentUserProvider;
 
     public AuthServiceImpl(AuthenticationManager authenticationManager,
                            JwtTokenProvider tokenProvider,
                            UserRepository userRepository,
-                           PasswordEncoder passwordEncoder) {
+                           PasswordEncoder passwordEncoder,
+                           CurrentUserProvider currentUserProvider) {
         this.authenticationManager = authenticationManager;
         this.tokenProvider = tokenProvider;
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
+        this.currentUserProvider = currentUserProvider;
     }
 
     @Override
@@ -70,15 +74,34 @@ public class AuthServiceImpl implements AuthService {
         return buildLoginResponse(tokenProvider.generateToken(authentication), principal);
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public LoginResponse refresh() {
+        CustomUserDetails principal = new CustomUserDetails(currentUserProvider.require());
+        Authentication authentication =
+                new UsernamePasswordAuthenticationToken(principal, null, principal.getAuthorities());
+        return buildLoginResponse(tokenProvider.generateToken(authentication), principal);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public UserResponse currentUser() {
+        return toUserResponse(new CustomUserDetails(currentUserProvider.require()));
+    }
+
     private LoginResponse buildLoginResponse(String token, CustomUserDetails principal) {
         return LoginResponse.builder()
                 .token(token)
-                .user(UserResponse.builder()
-                        .id(principal.getId())
-                        .name(principal.getName())
-                        .email(principal.getUsername())
-                        .role(principal.getRole())
-                        .build())
+                .user(toUserResponse(principal))
+                .build();
+    }
+
+    private UserResponse toUserResponse(CustomUserDetails principal) {
+        return UserResponse.builder()
+                .id(principal.getId())
+                .name(principal.getName())
+                .email(principal.getUsername())
+                .role(principal.getRole())
                 .build();
     }
 }
