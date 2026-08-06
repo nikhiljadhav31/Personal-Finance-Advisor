@@ -6,6 +6,7 @@ import com.financeadvisor.entity.Category;
 import com.financeadvisor.entity.Expense;
 import com.financeadvisor.entity.User;
 import com.financeadvisor.exception.ResourceNotFoundException;
+import com.financeadvisor.exception.UnauthorizedException;
 import com.financeadvisor.repository.CategoryRepository;
 import com.financeadvisor.repository.ExpenseRepository;
 import com.financeadvisor.repository.UserRepository;
@@ -81,9 +82,9 @@ public class ExpenseServiceImpl implements ExpenseService {
     }
 
     private User getCurrentUser() {
-        String email = SecurityUtil.getCurrentUserEmail();
+        String email = SecurityUtil.requireCurrentUserEmail();
         return userRepository.findByEmail(email)
-                .orElseThrow(() -> new ResourceNotFoundException("Authenticated user not found"));
+                .orElseThrow(() -> new UnauthorizedException("Authenticated user no longer exists"));
     }
 
     private ExpenseResponse map(Expense expense) {

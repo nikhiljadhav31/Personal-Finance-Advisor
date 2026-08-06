@@ -1,7 +1,10 @@
 import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { forkJoin, Observable, of } from 'rxjs';
+import { catchError, finalize, map } from 'rxjs/operators';
 import { FinanceService } from '../services/finance.service';
+import { extractErrorMessage } from '../services/http-error';
 
 @Component({
   selector: 'app-dashboard',
@@ -138,23 +141,29 @@ export class DashboardComponent implements OnInit {
   loadData() {
     this.loading = true;
     this.error = null;
+    const failures: string[] = [];
 
-    this.finance.listCategories().subscribe({
-      next: (res: any) => this.categories = res.data || [],
-      error: () => this.error = 'Unable to load categories',
-    });
+    const load = (source: Observable<any>, label: string) =>
+      source.pipe(
+        map((res: any) => (res?.data ?? []) as any[]),
+        catchError((err: unknown) => {
+          failures.push(extractErrorMessage(err, `Unable to load ${label}`));
+          return of([] as any[]);
+        })
+      );
 
-    this.finance.listExpenses().subscribe({
-      next: (res: any) => this.expenses = res.data || [],
-      error: () => this.error = 'Unable to load expenses',
-      complete: () => (this.loading = false),
-    });
-
-    this.finance.listIncomes().subscribe({
-      next: (res: any) => this.incomes = res.data || [],
-      error: () => this.error = 'Unable to load incomes',
-      complete: () => (this.loading = false),
-    });
+    forkJoin({
+      categories: load(this.finance.listCategories(), 'categories'),
+      expenses: load(this.finance.listExpenses(), 'expenses'),
+      incomes: load(this.finance.listIncomes(), 'incomes'),
+    })
+      .pipe(finalize(() => (this.loading = false)))
+      .subscribe(result => {
+        this.categories = result.categories;
+        this.expenses = result.expenses;
+        this.incomes = result.incomes;
+        this.error = failures.length ? failures.join(' ') : null;
+      });
   }
 
   get transactions() {
@@ -213,10 +222,17 @@ export class DashboardComponent implements OnInit {
         date: t.date,
       }).subscribe({
         next: (res: any) => {
+          if (!res?.data) {
+            this.error = res?.message || 'Expense was not saved';
+            return;
+          }
           this.expenses.unshift(res.data);
           this.resetForm();
         },
-        error: () => this.error = 'Unable to save expense',
+        error: (err: unknown) => {
+          this.error = extractErrorMessage(err, 'Unable to save expense');
+          this.loading = false;
+        },
         complete: () => (this.loading = false),
       });
     } else {
@@ -227,10 +243,17 @@ export class DashboardComponent implements OnInit {
         date: t.date,
       }).subscribe({
         next: (res: any) => {
+          if (!res?.data) {
+            this.error = res?.message || 'Income was not saved';
+            return;
+          }
           this.incomes.unshift(res.data);
           this.resetForm();
         },
-        error: () => this.error = 'Unable to save income',
+        error: (err: unknown) => {
+          this.error = extractErrorMessage(err, 'Unable to save income');
+          this.loading = false;
+        },
         complete: () => (this.loading = false),
       });
     }
@@ -246,13 +269,19 @@ export class DashboardComponent implements OnInit {
     if (item.type === 'expense') {
       this.finance.deleteExpense(item.id).subscribe({
         next: () => (this.expenses = this.expenses.filter(e => e.id !== item.id)),
-        error: () => this.error = 'Unable to delete expense',
+        error: (err: unknown) => {
+          this.error = extractErrorMessage(err, 'Unable to delete expense');
+          this.loading = false;
+        },
         complete: () => (this.loading = false),
       });
     } else {
       this.finance.deleteIncome(item.id).subscribe({
         next: () => (this.incomes = this.incomes.filter(i => i.id !== item.id)),
-        error: () => this.error = 'Unable to delete income',
+        error: (err: unknown) => {
+          this.error = extractErrorMessage(err, 'Unable to delete income');
+          this.loading = false;
+        },
         complete: () => (this.loading = false),
       });
     }

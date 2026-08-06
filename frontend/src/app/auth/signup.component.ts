@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { FinanceService } from '../services/finance.service';
+import { extractErrorMessage } from '../services/http-error';
 
 @Component({
   selector: 'app-signup',
@@ -60,7 +61,10 @@ export class SignupComponent {
           this.error = res.message || 'Registration failed';
         }
       },
-      error: () => this.error = 'Registration request failed',
+      error: (err: unknown) => {
+        this.error = extractErrorMessage(err, 'Registration failed');
+        this.loading = false;
+      },
       complete: () => this.loading = false,
     });
   }
