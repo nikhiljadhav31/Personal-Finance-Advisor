@@ -6,6 +6,7 @@ import com.financeadvisor.dto.response.SavingsGoalResponse;
 import com.financeadvisor.entity.SavingsGoal;
 import com.financeadvisor.entity.User;
 import com.financeadvisor.exception.ResourceNotFoundException;
+import com.financeadvisor.exception.UnauthorizedException;
 import com.financeadvisor.repository.SavingsGoalRepository;
 import com.financeadvisor.repository.UserRepository;
 import com.financeadvisor.service.SavingsGoalService;
@@ -96,9 +97,10 @@ public class SavingsGoalServiceImpl implements SavingsGoalService {
     }
 
     private SavingsGoalResponse map(SavingsGoal goal) {
-        BigDecimal progress = BigDecimal.ZERO.equals(goal.getTargetAmount())
+        BigDecimal target = goal.getTargetAmount();
+        BigDecimal progress = target == null || target.compareTo(BigDecimal.ZERO) == 0
                 ? BigDecimal.ZERO
-                : goal.getCurrentAmount().divide(goal.getTargetAmount(), 4, java.math.RoundingMode.HALF_UP).multiply(BigDecimal.valueOf(100));
+                : goal.getCurrentAmount().divide(target, 4, java.math.RoundingMode.HALF_UP).multiply(BigDecimal.valueOf(100));
 
         return SavingsGoalResponse.builder()
                 .id(goal.getId())
@@ -112,8 +114,8 @@ public class SavingsGoalServiceImpl implements SavingsGoalService {
     }
 
     private User getCurrentUser() {
-        String email = SecurityUtil.getCurrentUserEmail();
+        String email = SecurityUtil.requireCurrentUserEmail();
         return userRepository.findByEmail(email)
-                .orElseThrow(() -> new ResourceNotFoundException("Authenticated user not found"));
+                .orElseThrow(() -> new UnauthorizedException("Authenticated user no longer exists"));
     }
 }

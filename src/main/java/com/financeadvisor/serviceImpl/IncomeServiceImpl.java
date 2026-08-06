@@ -5,6 +5,7 @@ import com.financeadvisor.dto.response.IncomeResponse;
 import com.financeadvisor.entity.Income;
 import com.financeadvisor.entity.User;
 import com.financeadvisor.exception.ResourceNotFoundException;
+import com.financeadvisor.exception.UnauthorizedException;
 import com.financeadvisor.repository.IncomeRepository;
 import com.financeadvisor.repository.UserRepository;
 import com.financeadvisor.service.IncomeService;
@@ -71,9 +72,9 @@ public class IncomeServiceImpl implements IncomeService {
     }
 
     private User getCurrentUser() {
-        String email = SecurityUtil.getCurrentUserEmail();
+        String email = SecurityUtil.requireCurrentUserEmail();
         return userRepository.findByEmail(email)
-                .orElseThrow(() -> new ResourceNotFoundException("Authenticated user not found"));
+                .orElseThrow(() -> new UnauthorizedException("Authenticated user no longer exists"));
     }
 
     private IncomeResponse map(Income income) {

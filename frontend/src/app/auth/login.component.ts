@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { FinanceService } from '../services/finance.service';
+import { extractErrorMessage } from '../services/http-error';
 
 @Component({
   selector: 'app-login',
@@ -56,7 +57,10 @@ export class LoginComponent {
           this.error = res.message || 'Login failed';
         }
       },
-      error: () => this.error = 'Login request failed',
+      error: (err: unknown) => {
+        this.error = extractErrorMessage(err, 'Login failed');
+        this.loading = false;
+      },
       complete: () => this.loading = false,
     });
   }

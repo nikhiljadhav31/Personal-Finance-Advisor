@@ -65,15 +65,33 @@ function buildHeaders() {
 }
 
 async function request(path, options = {}) {
-  const response = await fetch(`${API_BASE}${path}`, {
-    headers: buildHeaders(),
-    ...options,
-  });
-  if (!response.ok) {
-    const body = await response.json().catch(() => ({}));
-    throw new Error(body.message || 'Request failed');
+  let response;
+  try {
+    response = await fetch(`${API_BASE}${path}`, {
+      headers: buildHeaders(),
+      ...options,
+    });
+  } catch (networkError) {
+    console.error(`Request to ${path} failed`, networkError);
+    throw new Error('Cannot reach the server. Please check your connection and try again.');
   }
-  return response.json();
+
+  const body = await response.json().catch(() => null);
+
+  if (!response.ok) {
+    if (response.status === 401 && !path.startsWith('/auth/')) {
+      clearToken();
+      setAuthState(false);
+    }
+    const message = body && body.message ? body.message : `Request failed (HTTP ${response.status})`;
+    console.error(`Request to ${path} failed: ${message}`);
+    throw new Error(message);
+  }
+
+  if (!body) {
+    throw new Error('Server returned an unreadable response');
+  }
+  return body;
 }
 
 function formatMoney(value) {
@@ -140,13 +158,13 @@ async function loadDashboard() {
       request('/savings-goals'),
     ]);
 
-    renderCategories(categories.data);
-    renderIncomes(incomes.data);
-    renderExpenses(expenses.data);
-    renderBudgets(budgets.data);
-    renderGoals(goals.data);
+    renderCategories(categories.data ?? []);
+    renderIncomes(incomes.data ?? []);
+    renderExpenses(expenses.data ?? []);
+    renderBudgets(budgets.data ?? []);
+    renderGoals(goals.data ?? []);
 
-    const categoryOptions = categories.data.map(item => `<option value="${item.id}">${item.name}</option>`).join('');
+    const categoryOptions = (categories.data ?? []).map(item => `<option value="${item.id}">${item.name}</option>`).join('');
     expenseCategory.innerHTML = '<option value="">Select category</option>' + categoryOptions;
     budgetCategory.innerHTML = '<option value="">Select category</option>' + categoryOptions;
   } catch (error) {
@@ -164,6 +182,9 @@ async function login(event) {
       method: 'POST',
       body: JSON.stringify({ email, password }),
     });
+    if (!result.data || !result.data.token) {
+      throw new Error(result.message || 'Login did not return a token');
+    }
     setToken(result.data.token);
     setAuthState(true);
     showNotification('Logged in successfully');
@@ -184,6 +205,9 @@ async function register(event) {
       method: 'POST',
       body: JSON.stringify({ name, email, password }),
     });
+    if (!result.data || !result.data.token) {
+      throw new Error(result.message || 'Registration did not return a token');
+    }
     setToken(result.data.token);
     setAuthState(true);
     showNotification('Account created and logged in');
@@ -388,7 +412,7 @@ logoutBtn.addEventListener('click', logout);
 (function init() {
   if (getToken()) {
     setAuthState(true);
-    loadDashboard();
+    loadDashboard().catch(error => showNotification(error.message, 'error'));
   } else {
     setAuthState(false);
   }

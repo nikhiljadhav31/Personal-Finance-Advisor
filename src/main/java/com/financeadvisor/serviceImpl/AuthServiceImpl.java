@@ -42,7 +42,8 @@ public class AuthServiceImpl implements AuthService {
         SecurityContextHolder.getContext().setAuthentication(authentication);
         String token = tokenProvider.generateToken(authentication);
         User user = userRepository.findByEmail(request.getEmail())
-                .orElseThrow(() -> new BadRequestException("Invalid credentials"));
+                .orElseThrow(() -> new IllegalStateException(
+                        "Authentication succeeded but no user row exists for the authenticated email"));
         return buildLoginResponse(token, user);
     }
 
