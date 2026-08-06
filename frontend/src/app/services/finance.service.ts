@@ -1,14 +1,11 @@
 import { Injectable } from '@angular/core';
-import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { Observable } from 'rxjs';
+import { ApiResponse } from '../core/api.config';
+import { AuthTokenService } from '../core/auth-token.service';
+import { CrudResource } from '../core/crud-resource';
+import { HttpApiClient } from '../core/http-api.client';
 
-const API_BASE = 'http://localhost:8080/api';
-
-export interface ApiResponse<T> {
-  success: boolean;
-  message?: string;
-  data: T;
-}
+export { ApiResponse };
 
 export interface Expense {
   id?: number;
@@ -33,89 +30,61 @@ export interface Category {
 
 @Injectable({ providedIn: 'root' })
 export class FinanceService {
-  private token: string | null = null;
-  private tokenLoaded = false;
+  private readonly expenses: CrudResource<Expense, Expense>;
+  private readonly incomes: CrudResource<Income, Income>;
+  private readonly categories: CrudResource<Category, Category>;
 
-  constructor(private http: HttpClient) {
-    this.loadToken();
-  }
-
-  private loadToken() {
-    if (!this.tokenLoaded) {
-      try {
-        this.token = localStorage.getItem('token');
-      } catch (e) {
-        console.warn('Failed to load token from localStorage:', e);
-        this.token = null;
-      }
-      this.tokenLoaded = true;
-    }
+  constructor(private api: HttpApiClient, private authToken: AuthTokenService) {
+    this.expenses = new CrudResource(api, '/expenses');
+    this.incomes = new CrudResource(api, '/incomes');
+    this.categories = new CrudResource(api, '/categories');
   }
 
   getToken(): string | null {
-    this.loadToken();
-    return this.token;
+    return this.authToken.getToken();
   }
 
   setToken(token: string) {
-    this.token = token;
-    try {
-      localStorage.setItem('token', token);
-    } catch (e) {
-      console.warn('Failed to save token to localStorage:', e);
-    }
+    this.authToken.setToken(token);
   }
 
   logout() {
-    this.token = null;
-    try {
-      localStorage.removeItem('token');
-    } catch (e) {
-      console.warn('Failed to remove token from localStorage:', e);
-    }
-  }
-
-  private authHeaders() {
-    let headers = new HttpHeaders({ 'Content-Type': 'application/json' });
-    if (this.token) {
-      headers = headers.set('Authorization', `Bearer ${this.token}`);
-    }
-    return { headers };
+    this.authToken.clear();
   }
 
   login(email: string, password: string): Observable<ApiResponse<any>> {
-    return this.http.post<ApiResponse<any>>(`${API_BASE}/auth/login`, { email, password });
+    return this.api.post<any>('/auth/login', { email, password });
   }
 
   register(name: string, email: string, password: string): Observable<ApiResponse<any>> {
-    return this.http.post<ApiResponse<any>>(`${API_BASE}/auth/register`, { name, email, password });
+    return this.api.post<any>('/auth/register', { name, email, password });
   }
 
-  listCategories(): Observable<ApiResponse<Category[]>> {
-    return this.http.get<ApiResponse<Category[]>>(`${API_BASE}/categories`, this.authHeaders());
+  listCategories() {
+    return this.categories.list();
   }
 
-  listExpenses(): Observable<ApiResponse<Expense[]>> {
-    return this.http.get<ApiResponse<Expense[]>>(`${API_BASE}/expenses`, this.authHeaders());
+  listExpenses() {
+    return this.expenses.list();
   }
 
-  createExpense(expense: Expense): Observable<ApiResponse<Expense>> {
-    return this.http.post<ApiResponse<Expense>>(`${API_BASE}/expenses`, expense, this.authHeaders());
+  createExpense(expense: Expense) {
+    return this.expenses.create(expense);
   }
 
-  deleteExpense(id: number): Observable<ApiResponse<void>> {
-    return this.http.delete<ApiResponse<void>>(`${API_BASE}/expenses/${id}`, this.authHeaders());
+  deleteExpense(id: number) {
+    return this.expenses.remove(id);
   }
 
-  listIncomes(): Observable<ApiResponse<Income[]>> {
-    return this.http.get<ApiResponse<Income[]>>(`${API_BASE}/incomes`, this.authHeaders());
+  listIncomes() {
+    return this.incomes.list();
   }
 
-  createIncome(income: Income): Observable<ApiResponse<Income>> {
-    return this.http.post<ApiResponse<Income>>(`${API_BASE}/incomes`, income, this.authHeaders());
+  createIncome(income: Income) {
+    return this.incomes.create(income);
   }
 
-  deleteIncome(id: number): Observable<ApiResponse<void>> {
-    return this.http.delete<ApiResponse<void>>(`${API_BASE}/incomes/${id}`, this.authHeaders());
+  deleteIncome(id: number) {
+    return this.incomes.remove(id);
   }
 }

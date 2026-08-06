@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { FinanceService } from '../services/finance.service';
+import { AuthFormBase } from './auth-form.base';
 
 @Component({
   selector: 'app-login',
@@ -31,33 +32,19 @@ import { FinanceService } from '../services/finance.service';
   `,
   styles: [``]
 })
-export class LoginComponent {
+export class LoginComponent extends AuthFormBase {
   model = { email: '', password: '' };
-  loading = false;
-  error: string | null = null;
 
-  constructor(private finance: FinanceService, private router: Router) {}
+  constructor(finance: FinanceService, router: Router) {
+    super(finance, router);
+  }
 
-  // Calls backend login, stores token on success, and navigates to dashboard
   submit() {
     this.error = null;
     if (!this.model.email || !this.model.password) {
       this.error = 'Email and password are required';
       return;
     }
-    this.loading = true;
-    this.finance.login(this.model.email, this.model.password).subscribe({
-      next: (res: any) => {
-        const token = res.data?.token || res.data?.accessToken || null;
-        if (token) {
-          this.finance.setToken(token);
-          this.router.navigate(['/dashboard']);
-        } else {
-          this.error = res.message || 'Login failed';
-        }
-      },
-      error: () => this.error = 'Login request failed',
-      complete: () => this.loading = false,
-    });
+    this.submitAuthRequest(this.finance.login(this.model.email, this.model.password), 'Login');
   }
 }

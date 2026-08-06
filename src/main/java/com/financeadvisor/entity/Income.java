@@ -18,7 +18,7 @@ import java.time.LocalDateTime;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-public class Income {
+public class Income implements UserOwned {
     
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
