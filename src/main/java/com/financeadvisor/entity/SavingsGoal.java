@@ -3,7 +3,10 @@ package com.financeadvisor.entity;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
-import lombok.Data;
+import lombok.EqualsAndHashCode;
+import lombok.Getter;
+import lombok.Setter;
+import lombok.ToString;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.CreationTimestamp;
 import com.fasterxml.jackson.annotation.JsonIgnore;
@@ -14,13 +17,17 @@ import java.time.LocalDateTime;
 
 @Entity
 @Table(name = "savings_goal")
-@Data
+@Getter
+@Setter
+@EqualsAndHashCode(onlyExplicitlyIncluded = true)
+@ToString(exclude = "user")
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
 public class SavingsGoal {
     
     @Id
+    @EqualsAndHashCode.Include
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
     
@@ -35,12 +42,14 @@ public class SavingsGoal {
     @Column(nullable = false, precision = 10, scale = 2)
     private BigDecimal targetAmount;
     
+    @Builder.Default
     @Column(nullable = false, precision = 10, scale = 2)
     private BigDecimal currentAmount = BigDecimal.ZERO;
     
     @Column(nullable = false)
     private LocalDate deadline;
     
+    @Builder.Default
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private GoalStatus status = GoalStatus.IN_PROGRESS;

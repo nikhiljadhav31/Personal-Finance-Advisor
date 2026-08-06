@@ -6,31 +6,38 @@ import com.financeadvisor.entity.Category;
 import com.financeadvisor.entity.User;
 import com.financeadvisor.exception.BadRequestException;
 import com.financeadvisor.exception.ResourceNotFoundException;
+import com.financeadvisor.repository.BudgetRepository;
 import com.financeadvisor.repository.CategoryRepository;
-import com.financeadvisor.repository.UserRepository;
+import com.financeadvisor.repository.ExpenseRepository;
 import com.financeadvisor.service.CategoryService;
-import com.financeadvisor.util.SecurityUtil;
+import com.financeadvisor.util.CurrentUserProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
-import java.util.stream.Collectors;
 
 @Service
 @Transactional
 public class CategoryServiceImpl implements CategoryService {
 
     private final CategoryRepository categoryRepository;
-    private final UserRepository userRepository;
+    private final ExpenseRepository expenseRepository;
+    private final BudgetRepository budgetRepository;
+    private final CurrentUserProvider currentUserProvider;
 
-    public CategoryServiceImpl(CategoryRepository categoryRepository, UserRepository userRepository) {
+    public CategoryServiceImpl(CategoryRepository categoryRepository,
+                               ExpenseRepository expenseRepository,
+                               BudgetRepository budgetRepository,
+                               CurrentUserProvider currentUserProvider) {
         this.categoryRepository = categoryRepository;
-        this.userRepository = userRepository;
+        this.expenseRepository = expenseRepository;
+        this.budgetRepository = budgetRepository;
+        this.currentUserProvider = currentUserProvider;
     }
 
     @Override
     public CategoryResponse createCategory(CategoryRequest request) {
-        User user = getCurrentUser();
+        User user = currentUserProvider.require();
         if (categoryRepository.existsByUserAndName(user, request.getName())) {
             throw new BadRequestException("Category name already exists");
         }
@@ -45,9 +52,12 @@ public class CategoryServiceImpl implements CategoryService {
 
     @Override
     public CategoryResponse updateCategory(Long categoryId, CategoryRequest request) {
-        User user = getCurrentUser();
-        Category category = categoryRepository.findByIdAndUser(categoryId, user)
-                .orElseThrow(() -> new ResourceNotFoundException("Category not found"));
+        User user = currentUserProvider.require();
+        Category category = requireCategory(categoryId, user);
+        if (!category.getName().equals(request.getName())
+                && categoryRepository.existsByUserAndName(user, request.getName())) {
+            throw new BadRequestException("Category name already exists");
+        }
         category.setName(request.getName());
         category.setIcon(request.getIcon());
         category.setColorCode(request.getColorCode());
@@ -56,24 +66,29 @@ public class CategoryServiceImpl implements CategoryService {
 
     @Override
     public void deleteCategory(Long categoryId) {
-        User user = getCurrentUser();
-        Category category = categoryRepository.findByIdAndUser(categoryId, user)
-                .orElseThrow(() -> new ResourceNotFoundException("Category not found"));
+        User user = currentUserProvider.require();
+        Category category = requireCategory(categoryId, user);
+        if (expenseRepository.existsByCategory(category)) {
+            throw new BadRequestException("Category still has expenses. Reassign or delete them first.");
+        }
+        if (budgetRepository.existsByCategory(category)) {
+            throw new BadRequestException("Category still has budgets. Delete them first.");
+        }
         categoryRepository.delete(category);
     }
 
     @Override
+    @Transactional(readOnly = true)
     public List<CategoryResponse> getAllCategories() {
-        User user = getCurrentUser();
+        User user = currentUserProvider.require();
         return categoryRepository.findByUser(user).stream()
                 .map(this::map)
-                .collect(Collectors.toList());
+                .toList();
     }
 
-    private User getCurrentUser() {
-        String email = SecurityUtil.getCurrentUserEmail();
-        return userRepository.findByEmail(email)
-                .orElseThrow(() -> new ResourceNotFoundException("Authenticated user not found"));
+    private Category requireCategory(Long categoryId, User user) {
+        return categoryRepository.findByIdAndUser(categoryId, user)
+                .orElseThrow(() -> new ResourceNotFoundException("Category not found"));
     }
 
     private CategoryResponse map(Category category) {

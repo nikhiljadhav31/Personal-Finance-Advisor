@@ -52,3 +52,8 @@ application-local.properties
 # Node (if using npm)
 node_modules/
 npm-debug.log
+
+# Angular / frontend build output
+frontend/dist/
+frontend/.angular/
+frontend/node_modules/

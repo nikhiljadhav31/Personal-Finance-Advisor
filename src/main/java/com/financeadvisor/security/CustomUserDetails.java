@@ -15,15 +15,17 @@ public class CustomUserDetails implements UserDetails {
     private final String name;
     private final String email;
     private final String password;
+    private final String role;
     private final Collection<? extends GrantedAuthority> authorities;
-    private final boolean enabled;
+    private final boolean locked;
 
     public CustomUserDetails(User user) {
         this.id = user.getId();
         this.name = user.getName();
         this.email = user.getEmail();
         this.password = user.getPassword();
-        this.enabled = !Boolean.TRUE.equals(user.getIsLocked());
+        this.role = user.getRole().name();
+        this.locked = Boolean.TRUE.equals(user.getIsLocked());
         this.authorities = List.of(new SimpleGrantedAuthority("ROLE_" + user.getRole().name()));
     }
 
@@ -33,6 +35,10 @@ public class CustomUserDetails implements UserDetails {
 
     public String getName() {
         return name;
+    }
+
+    public String getRole() {
+        return role;
     }
 
     @Override
@@ -57,7 +63,7 @@ public class CustomUserDetails implements UserDetails {
 
     @Override
     public boolean isAccountNonLocked() {
-        return enabled;
+        return !locked;
     }
 
     @Override
@@ -67,7 +73,7 @@ public class CustomUserDetails implements UserDetails {
 
     @Override
     public boolean isEnabled() {
-        return enabled;
+        return true;
     }
 
     @Override

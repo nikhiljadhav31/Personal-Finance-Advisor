@@ -8,14 +8,12 @@ import com.financeadvisor.entity.User;
 import com.financeadvisor.exception.ResourceNotFoundException;
 import com.financeadvisor.repository.CategoryRepository;
 import com.financeadvisor.repository.ExpenseRepository;
-import com.financeadvisor.repository.UserRepository;
 import com.financeadvisor.service.ExpenseService;
-import com.financeadvisor.util.SecurityUtil;
+import com.financeadvisor.util.CurrentUserProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
-import java.util.stream.Collectors;
 
 @Service
 @Transactional
@@ -23,21 +21,20 @@ public class ExpenseServiceImpl implements ExpenseService {
 
     private final ExpenseRepository expenseRepository;
     private final CategoryRepository categoryRepository;
-    private final UserRepository userRepository;
+    private final CurrentUserProvider currentUserProvider;
 
     public ExpenseServiceImpl(ExpenseRepository expenseRepository,
                               CategoryRepository categoryRepository,
-                              UserRepository userRepository) {
+                              CurrentUserProvider currentUserProvider) {
         this.expenseRepository = expenseRepository;
         this.categoryRepository = categoryRepository;
-        this.userRepository = userRepository;
+        this.currentUserProvider = currentUserProvider;
     }
 
     @Override
     public ExpenseResponse createExpense(ExpenseRequest request) {
-        User user = getCurrentUser();
-        Category category = categoryRepository.findByIdAndUser(request.getCategoryId(), user)
-                .orElseThrow(() -> new ResourceNotFoundException("Category not found"));
+        User user = currentUserProvider.require();
+        Category category = requireCategory(request.getCategoryId(), user);
         Expense expense = expenseRepository.save(Expense.builder()
                 .user(user)
                 .category(category)
@@ -50,13 +47,9 @@ public class ExpenseServiceImpl implements ExpenseService {
 
     @Override
     public ExpenseResponse updateExpense(Long expenseId, ExpenseRequest request) {
-        User user = getCurrentUser();
-        Expense expense = expenseRepository.findById(expenseId)
-                .filter(item -> item.getUser().getId().equals(user.getId()))
-                .orElseThrow(() -> new ResourceNotFoundException("Expense not found"));
-        Category category = categoryRepository.findByIdAndUser(request.getCategoryId(), user)
-                .orElseThrow(() -> new ResourceNotFoundException("Category not found"));
-        expense.setCategory(category);
+        User user = currentUserProvider.require();
+        Expense expense = requireExpense(expenseId, user);
+        expense.setCategory(requireCategory(request.getCategoryId(), user));
         expense.setAmount(request.getAmount());
         expense.setDescription(request.getDescription());
         expense.setDate(request.getDate());
@@ -65,25 +58,27 @@ public class ExpenseServiceImpl implements ExpenseService {
 
     @Override
     public void deleteExpense(Long expenseId) {
-        User user = getCurrentUser();
-        Expense expense = expenseRepository.findById(expenseId)
-                .filter(item -> item.getUser().getId().equals(user.getId()))
-                .orElseThrow(() -> new ResourceNotFoundException("Expense not found"));
-        expenseRepository.delete(expense);
+        User user = currentUserProvider.require();
+        expenseRepository.delete(requireExpense(expenseId, user));
     }
 
     @Override
+    @Transactional(readOnly = true)
     public List<ExpenseResponse> getAllExpenses() {
-        User user = getCurrentUser();
+        User user = currentUserProvider.require();
         return expenseRepository.findByUserOrderByDateDesc(user).stream()
                 .map(this::map)
-                .collect(Collectors.toList());
+                .toList();
     }
 
-    private User getCurrentUser() {
-        String email = SecurityUtil.getCurrentUserEmail();
-        return userRepository.findByEmail(email)
-                .orElseThrow(() -> new ResourceNotFoundException("Authenticated user not found"));
+    private Expense requireExpense(Long expenseId, User user) {
+        return expenseRepository.findByIdAndUser(expenseId, user)
+                .orElseThrow(() -> new ResourceNotFoundException("Expense not found"));
+    }
+
+    private Category requireCategory(Long categoryId, User user) {
+        return categoryRepository.findByIdAndUser(categoryId, user)
+                .orElseThrow(() -> new ResourceNotFoundException("Category not found"));
     }
 
     private ExpenseResponse map(Expense expense) {
