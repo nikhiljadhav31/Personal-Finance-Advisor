@@ -77,14 +77,14 @@ export class FinanceService {
     }
   }
 
-  /** True when a token exists and its `exp` claim is still in the future. */
+  /** True when a token exists and carries an `exp` claim that is still in the future. */
   hasValidToken(): boolean {
     const token = this.getToken();
     if (!token) {
       return false;
     }
     const expiresAt = this.expiryOf(token);
-    return expiresAt === null ? true : expiresAt > Date.now();
+    return expiresAt !== null && expiresAt > Date.now();
   }
 
   private expiryOf(token: string): number | null {
