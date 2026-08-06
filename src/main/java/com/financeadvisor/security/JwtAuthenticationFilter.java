@@ -34,24 +34,17 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request,
                                     HttpServletResponse response,
                                     FilterChain filterChain) throws ServletException, IOException {
-        try {
-            String jwt = resolveToken(request);
-            if (StringUtils.hasText(jwt) && tokenProvider.validateToken(jwt)) {
+        String jwt = resolveToken(request);
+        if (StringUtils.hasText(jwt)) {
+            try {
                 String username = tokenProvider.getUsernameFromToken(jwt);
                 UserDetails userDetails = userDetailsService.loadUserByUsername(username);
-                SecurityContextHolder.getContext().setAuthentication(tokenProvider.getAuthentication(jwt, userDetails));
+                SecurityContextHolder.getContext().setAuthentication(tokenProvider.getAuthentication(userDetails));
+            } catch (JwtException | IllegalArgumentException | UsernameNotFoundException ex) {
+                // Invalid, expired or unknown-subject token: leave the request unauthenticated.
+                log.debug("Rejecting JWT: {}", ex.getMessage());
+                SecurityContextHolder.clearContext();
             }
-        } catch (JwtException | UsernameNotFoundException ex) {
-            // Unusable credentials: continue unauthenticated so the entry point answers with 401.
-            SecurityContextHolder.clearContext();
-            log.debug("Ignoring unusable JWT on {} {}: {}",
-                    request.getMethod(), request.getRequestURI(), ex.getMessage());
-        } catch (RuntimeException ex) {
-            // Anything else (e.g. the user store being unavailable) is a real failure and must not
-            // be reported to the caller as "unauthenticated".
-            SecurityContextHolder.clearContext();
-            log.error("Failed to authenticate request {} {}", request.getMethod(), request.getRequestURI(), ex);
-            throw ex;
         }
         filterChain.doFilter(request, response);
     }

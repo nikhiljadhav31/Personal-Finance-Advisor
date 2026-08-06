@@ -7,14 +7,16 @@ import com.financeadvisor.dto.response.UserResponse;
 import com.financeadvisor.entity.User;
 import com.financeadvisor.exception.BadRequestException;
 import com.financeadvisor.repository.UserRepository;
+import com.financeadvisor.security.CustomUserDetails;
 import com.financeadvisor.security.JwtTokenProvider;
 import com.financeadvisor.service.AuthService;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class AuthServiceImpl implements AuthService {
@@ -35,19 +37,17 @@ public class AuthServiceImpl implements AuthService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public LoginResponse authenticate(LoginRequest request) {
         Authentication authentication = authenticationManager.authenticate(
                 new UsernamePasswordAuthenticationToken(request.getEmail(), request.getPassword())
         );
-        SecurityContextHolder.getContext().setAuthentication(authentication);
-        String token = tokenProvider.generateToken(authentication);
-        User user = userRepository.findByEmail(request.getEmail())
-                .orElseThrow(() -> new IllegalStateException(
-                        "Authentication succeeded but no user row exists for the authenticated email"));
-        return buildLoginResponse(token, user);
+        CustomUserDetails principal = (CustomUserDetails) authentication.getPrincipal();
+        return buildLoginResponse(tokenProvider.generateToken(authentication), principal);
     }
 
     @Override
+    @Transactional
     public LoginResponse register(RegisterRequest request) {
         if (userRepository.existsByEmail(request.getEmail())) {
             throw new BadRequestException("Email is already registered");
@@ -57,23 +57,27 @@ public class AuthServiceImpl implements AuthService {
                 .email(request.getEmail())
                 .password(passwordEncoder.encode(request.getPassword()))
                 .build();
-        user = userRepository.save(user);
-        Authentication authentication = authenticationManager.authenticate(
-                new UsernamePasswordAuthenticationToken(request.getEmail(), request.getPassword())
-        );
-        SecurityContextHolder.getContext().setAuthentication(authentication);
-        String token = tokenProvider.generateToken(authentication);
-        return buildLoginResponse(token, user);
+        try {
+            user = userRepository.saveAndFlush(user);
+        } catch (DataIntegrityViolationException ex) {
+            // Concurrent registration with the same email.
+            throw new BadRequestException("Email is already registered");
+        }
+
+        CustomUserDetails principal = new CustomUserDetails(user);
+        Authentication authentication =
+                new UsernamePasswordAuthenticationToken(principal, null, principal.getAuthorities());
+        return buildLoginResponse(tokenProvider.generateToken(authentication), principal);
     }
 
-    private LoginResponse buildLoginResponse(String token, User user) {
+    private LoginResponse buildLoginResponse(String token, CustomUserDetails principal) {
         return LoginResponse.builder()
                 .token(token)
                 .user(UserResponse.builder()
-                        .id(user.getId())
-                        .name(user.getName())
-                        .email(user.getEmail())
-                        .role(user.getRole().name())
+                        .id(principal.getId())
+                        .name(principal.getName())
+                        .email(principal.getUsername())
+                        .role(principal.getRole())
                         .build())
                 .build();
     }

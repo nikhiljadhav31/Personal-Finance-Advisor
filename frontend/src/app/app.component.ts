@@ -28,10 +28,10 @@ import { FinanceService } from './services/finance.service';
   styles: []
 })
 export class AppComponent {
-  constructor(public finance: FinanceService, private router: Router) {}
+  constructor(private finance: FinanceService, private router: Router) {}
 
   isLoggedIn() {
-    return !!this.finance.getToken();
+    return this.finance.hasValidToken();
   }
 
   logout() {

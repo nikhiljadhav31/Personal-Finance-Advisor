@@ -1,9 +1,8 @@
 import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { forkJoin, Observable, of } from 'rxjs';
-import { catchError, finalize, map } from 'rxjs/operators';
-import { FinanceService } from '../services/finance.service';
+import { forkJoin, finalize } from 'rxjs';
+import { Category, Expense, FinanceService, Income } from '../services/finance.service';
 import { extractErrorMessage } from '../services/http-error';
 
 @Component({
@@ -46,7 +45,7 @@ import { extractErrorMessage } from '../services/http-error';
             <input type="text" name="description" placeholder="Description / Source" [(ngModel)]="transaction.description" />
             <select *ngIf="transaction.type === 'expense'" name="categoryId" [(ngModel)]="transaction.categoryId">
               <option [ngValue]="null">Select category</option>
-              <option *ngFor="let category of categories" [value]="category.id">{{ category.name }}</option>
+              <option *ngFor="let category of categories" [ngValue]="category.id">{{ category.name }}</option>
             </select>
           </div>
           <div class="form-actions">
@@ -119,12 +118,18 @@ import { extractErrorMessage } from '../services/http-error';
   `]
 })
 export class DashboardComponent implements OnInit {
-  categories: any[] = [];
-  expenses: any[] = [];
-  incomes: any[] = [];
-  transaction: any = {
+  categories: Category[] = [];
+  expenses: Expense[] = [];
+  incomes: Income[] = [];
+  transaction: {
+    type: 'expense' | 'income';
+    amount: number | null;
+    description: string;
+    categoryId: number | null;
+    date: string;
+  } = {
     type: 'expense',
-    amount: 0,
+    amount: null,
     description: '',
     categoryId: null,
     date: new Date().toISOString().slice(0, 10),
@@ -141,28 +146,20 @@ export class DashboardComponent implements OnInit {
   loadData() {
     this.loading = true;
     this.error = null;
-    const failures: string[] = [];
-
-    const load = (source: Observable<any>, label: string) =>
-      source.pipe(
-        map((res: any) => (res?.data ?? []) as any[]),
-        catchError((err: unknown) => {
-          failures.push(extractErrorMessage(err, `Unable to load ${label}`));
-          return of([] as any[]);
-        })
-      );
 
     forkJoin({
-      categories: load(this.finance.listCategories(), 'categories'),
-      expenses: load(this.finance.listExpenses(), 'expenses'),
-      incomes: load(this.finance.listIncomes(), 'incomes'),
+      categories: this.finance.listCategories(),
+      expenses: this.finance.listExpenses(),
+      incomes: this.finance.listIncomes(),
     })
       .pipe(finalize(() => (this.loading = false)))
-      .subscribe(result => {
-        this.categories = result.categories;
-        this.expenses = result.expenses;
-        this.incomes = result.incomes;
-        this.error = failures.length ? failures.join(' ') : null;
+      .subscribe({
+        next: result => {
+          this.categories = result.categories.data || [];
+          this.expenses = result.expenses.data || [];
+          this.incomes = result.incomes.data || [];
+        },
+        error: () => (this.error = 'Unable to load your finance data'),
       });
   }
 
@@ -172,6 +169,7 @@ export class DashboardComponent implements OnInit {
       type: 'expense',
       amount: expense.amount,
       category: expense.categoryName || this.findCategoryName(expense.categoryId),
+      source: undefined as string | undefined,
       description: expense.description,
       date: new Date(expense.date),
     }));
@@ -188,7 +186,7 @@ export class DashboardComponent implements OnInit {
     return [...expenseRows, ...incomeRows].sort((a, b) => +b.date - +a.date);
   }
 
-  findCategoryName(id: any) {
+  findCategoryName(id: number | null | undefined) {
     const category = this.categories.find(c => c.id === id);
     return category ? category.name : '';
   }
@@ -208,8 +206,12 @@ export class DashboardComponent implements OnInit {
   submitTransaction() {
     this.error = null;
     const t = this.transaction;
-    if (!t.amount || !t.date) {
-      this.error = 'Amount and date are required';
+    if (!t.amount || t.amount <= 0 || !t.date) {
+      this.error = 'A positive amount and a date are required';
+      return;
+    }
+    if (t.type === 'expense' && !t.categoryId) {
+      this.error = 'Please select a category for the expense';
       return;
     }
 
@@ -220,74 +222,58 @@ export class DashboardComponent implements OnInit {
         description: t.description,
         categoryId: t.categoryId,
         date: t.date,
-      }).subscribe({
-        next: (res: any) => {
-          if (!res?.data) {
-            this.error = res?.message || 'Expense was not saved';
-            return;
-          }
-          this.expenses.unshift(res.data);
-          this.resetForm();
-        },
-        error: (err: unknown) => {
-          this.error = extractErrorMessage(err, 'Unable to save expense');
-          this.loading = false;
-        },
-        complete: () => (this.loading = false),
-      });
+      })
+        .pipe(finalize(() => (this.loading = false)))
+        .subscribe({
+          next: res => {
+            this.expenses.unshift(res.data);
+            this.resetForm();
+          },
+          error: err => (this.error = extractErrorMessage(err, 'Unable to save expense')),
+        });
     } else {
       this.finance.createIncome({
         amount: +t.amount,
         source: t.description || 'Income',
         description: t.description,
         date: t.date,
-      }).subscribe({
-        next: (res: any) => {
-          if (!res?.data) {
-            this.error = res?.message || 'Income was not saved';
-            return;
-          }
-          this.incomes.unshift(res.data);
-          this.resetForm();
-        },
-        error: (err: unknown) => {
-          this.error = extractErrorMessage(err, 'Unable to save income');
-          this.loading = false;
-        },
-        complete: () => (this.loading = false),
-      });
+      })
+        .pipe(finalize(() => (this.loading = false)))
+        .subscribe({
+          next: res => {
+            this.incomes.unshift(res.data);
+            this.resetForm();
+          },
+          error: err => (this.error = extractErrorMessage(err, 'Unable to save income')),
+        });
     }
   }
 
-  deleteTransaction(item: any) {
-    if (!confirm('Delete this item?')) {
-      this.loading = false;
+  deleteTransaction(item: { id?: number; type: string }) {
+    if (!item.id || !confirm('Delete this item?')) {
       return;
     }
+    const id = item.id;
     this.loading = true;
 
     if (item.type === 'expense') {
-      this.finance.deleteExpense(item.id).subscribe({
-        next: () => (this.expenses = this.expenses.filter(e => e.id !== item.id)),
-        error: (err: unknown) => {
-          this.error = extractErrorMessage(err, 'Unable to delete expense');
-          this.loading = false;
-        },
-        complete: () => (this.loading = false),
-      });
+      this.finance.deleteExpense(id)
+        .pipe(finalize(() => (this.loading = false)))
+        .subscribe({
+          next: () => (this.expenses = this.expenses.filter(e => e.id !== id)),
+          error: () => (this.error = 'Unable to delete expense'),
+        });
     } else {
-      this.finance.deleteIncome(item.id).subscribe({
-        next: () => (this.incomes = this.incomes.filter(i => i.id !== item.id)),
-        error: (err: unknown) => {
-          this.error = extractErrorMessage(err, 'Unable to delete income');
-          this.loading = false;
-        },
-        complete: () => (this.loading = false),
-      });
+      this.finance.deleteIncome(id)
+        .pipe(finalize(() => (this.loading = false)))
+        .subscribe({
+          next: () => (this.incomes = this.incomes.filter(i => i.id !== id)),
+          error: () => (this.error = 'Unable to delete income'),
+        });
     }
   }
 
   resetForm() {
-    this.transaction = { type: 'expense', amount: 0, description: '', categoryId: null, date: new Date().toISOString().slice(0, 10) };
+    this.transaction = { type: 'expense', amount: null, description: '', categoryId: null, date: new Date().toISOString().slice(0, 10) };
   }
 }

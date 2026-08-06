@@ -5,32 +5,29 @@ import com.financeadvisor.dto.response.IncomeResponse;
 import com.financeadvisor.entity.Income;
 import com.financeadvisor.entity.User;
 import com.financeadvisor.exception.ResourceNotFoundException;
-import com.financeadvisor.exception.UnauthorizedException;
 import com.financeadvisor.repository.IncomeRepository;
-import com.financeadvisor.repository.UserRepository;
 import com.financeadvisor.service.IncomeService;
-import com.financeadvisor.util.SecurityUtil;
+import com.financeadvisor.util.CurrentUserProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
-import java.util.stream.Collectors;
 
 @Service
 @Transactional
 public class IncomeServiceImpl implements IncomeService {
 
     private final IncomeRepository incomeRepository;
-    private final UserRepository userRepository;
+    private final CurrentUserProvider currentUserProvider;
 
-    public IncomeServiceImpl(IncomeRepository incomeRepository, UserRepository userRepository) {
+    public IncomeServiceImpl(IncomeRepository incomeRepository, CurrentUserProvider currentUserProvider) {
         this.incomeRepository = incomeRepository;
-        this.userRepository = userRepository;
+        this.currentUserProvider = currentUserProvider;
     }
 
     @Override
     public IncomeResponse createIncome(IncomeRequest request) {
-        User user = getCurrentUser();
+        User user = currentUserProvider.require();
         Income income = incomeRepository.save(Income.builder()
                 .user(user)
                 .amount(request.getAmount())
@@ -43,10 +40,8 @@ public class IncomeServiceImpl implements IncomeService {
 
     @Override
     public IncomeResponse updateIncome(Long incomeId, IncomeRequest request) {
-        User user = getCurrentUser();
-        Income income = incomeRepository.findById(incomeId)
-                .filter(item -> item.getUser().getId().equals(user.getId()))
-                .orElseThrow(() -> new ResourceNotFoundException("Income record not found"));
+        User user = currentUserProvider.require();
+        Income income = requireIncome(incomeId, user);
         income.setAmount(request.getAmount());
         income.setSource(request.getSource());
         income.setDescription(request.getDescription());
@@ -56,25 +51,22 @@ public class IncomeServiceImpl implements IncomeService {
 
     @Override
     public void deleteIncome(Long incomeId) {
-        User user = getCurrentUser();
-        Income income = incomeRepository.findById(incomeId)
-                .filter(item -> item.getUser().getId().equals(user.getId()))
-                .orElseThrow(() -> new ResourceNotFoundException("Income record not found"));
-        incomeRepository.delete(income);
+        User user = currentUserProvider.require();
+        incomeRepository.delete(requireIncome(incomeId, user));
     }
 
     @Override
+    @Transactional(readOnly = true)
     public List<IncomeResponse> getAllIncomes() {
-        User user = getCurrentUser();
+        User user = currentUserProvider.require();
         return incomeRepository.findByUserOrderByDateDesc(user).stream()
                 .map(this::map)
-                .collect(Collectors.toList());
+                .toList();
     }
 
-    private User getCurrentUser() {
-        String email = SecurityUtil.requireCurrentUserEmail();
-        return userRepository.findByEmail(email)
-                .orElseThrow(() -> new UnauthorizedException("Authenticated user no longer exists"));
+    private Income requireIncome(Long incomeId, User user) {
+        return incomeRepository.findByIdAndUser(incomeId, user)
+                .orElseThrow(() -> new ResourceNotFoundException("Income record not found"));
     }
 
     private IncomeResponse map(Income income) {

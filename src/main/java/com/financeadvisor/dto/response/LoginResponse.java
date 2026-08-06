@@ -13,5 +13,6 @@ public class LoginResponse {
     
     private String token;
     private UserResponse user;
+    @Builder.Default
     private String tokenType = "Bearer";
 }
